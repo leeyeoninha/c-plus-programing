@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>랜덤 접근 파일 — 바로 가서 읽고, 고치고, 지우기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#10131a; --bg-raise:#171b24; --bg-card:#1c212c; --line:#2a3040;
+    --ink:#e7e9ee; --ink-dim:#8b93a7; --amber:#f2b84b; --amber-dim:#7a611f;
+    --mint:#7fd8a6; --mint-dim:#234433; --coral:#e8836e; --coral-dim:#472a24;
+    --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
+  }
+  *{ box-sizing:border-box; }
+  html{ scroll-behavior:smooth; }
+  body{ margin:0; color:var(--ink); font-family:var(--sans); line-height:1.6; padding:0 0 96px;
+    background:radial-gradient(ellipse 900px 500px at 15% -10%, #1a2130 0%, transparent 60%), var(--bg); }
+  a{ color:var(--amber); }
+  header.hero{ max-width:760px; margin:0 auto; padding:56px 24px 40px; }
+  .eyebrow-line{ font-family:var(--mono); font-size:13px; color:var(--amber); margin:0 0 14px; }
+  header.hero h1{ font-size:clamp(28px,4vw,38px); line-height:1.25; margin:0 0 14px; font-weight:700; }
+  header.hero p{ color:var(--ink-dim); font-size:16px; max-width:58ch; margin:0 0 12px; }
+  .navback{ margin:18px 0 0; font-size:13.5px; }
+  .navback a{ font-family:var(--mono); color:var(--ink-dim); text-decoration:none; }
+  .navback a:hover{ color:var(--amber); }
+  main{ max-width:760px; margin:0 auto; padding:0 24px; }
+  section.block{ margin:48px 0; }
+  .block-head{ display:flex; align-items:baseline; gap:10px; margin-bottom:22px;
+    padding-bottom:12px; border-bottom:1px solid var(--line); }
+  .block-head .idx{ font-family:var(--mono); color:var(--amber); font-size:14px; }
+  .block-head h2{ font-size:20px; margin:0; font-weight:700; }
+  p.lead{ color:var(--ink-dim); font-size:14px; line-height:1.7; margin:0 0 16px; }
+
+  .qcard{ background:var(--bg-card); border:1px solid var(--line); border-radius:10px;
+    padding:22px 22px 20px; margin-bottom:16px; }
+  .qcard .qn{ display:inline; font-family:var(--mono); font-size:13px; color:var(--amber); margin:0 4px 0 0; }
+  .qcard .qtext{ margin:0 0 14px; font-size:15.5px; line-height:1.65; }
+  .qcard .qtext code, .opt code{ font-family:var(--mono); font-size:13px; color:var(--amber); }
+  .opts{ display:flex; flex-direction:column; gap:8px; }
+  .opt{ display:grid; grid-template-columns:24px minmax(0,1fr); align-items:start; width:100%;
+    text-align:left; background:transparent; color:var(--ink); font:inherit; font-size:14.5px;
+    line-height:1.6; cursor:pointer; user-select:none; border:1px solid var(--line);
+    border-radius:8px; padding:10px 12px; }
+  .opt:hover{ background:#202633; border-color:#3a4257; }
+  .opt:focus-visible{ outline:2px solid var(--amber); outline-offset:2px; }
+  .opt .k{ font-family:var(--mono); color:var(--amber); font-size:13px; }
+  .opt .t{ min-width:0; white-space:normal; word-break:keep-all; overflow-wrap:anywhere; }
+  .opt.mark-correct{ border-color:var(--mint); background:#16281f; }
+  .opt.mark-wrong{ border-color:var(--coral); background:#2a1a17; }
+  .opt.mark-correct .k{ color:var(--mint); }
+  .opt.mark-wrong .k{ color:var(--coral); }
+  .feedback{ margin:12px 0 0; font-size:13.5px; }
+  .feedback.ok{ color:var(--mint); }
+  .feedback.no{ color:var(--coral); }
+  details.sol{ margin-top:14px; border-top:1px dashed var(--line); padding-top:12px; }
+  details.sol summary{ cursor:pointer; font-size:13.5px; color:var(--ink-dim); font-family:var(--mono); }
+  details.sol summary:hover{ color:var(--amber); }
+  details.sol p{ margin:10px 0 0; font-size:14px; line-height:1.65; }
+  details.sol pre, .md-body pre{ font-family:var(--mono); font-size:12.8px; line-height:1.6;
+    background:#0d0f15; border:1px solid var(--line); border-radius:8px; padding:12px 14px;
+    white-space:pre-wrap; overflow-wrap:anywhere; overflow-x:auto; color:#cdd3e0; margin:10px 0 0; }
+
+  .md-card{ background:var(--bg-card); border:1px solid var(--line); border-radius:12px;
+    padding:20px 22px; margin:0 0 16px; }
+  .md-card .md-tag{ font-family:var(--mono); font-size:12px; color:var(--amber);
+    margin:0 0 6px; letter-spacing:.04em; }
+  .md-card h3{ margin:0 0 12px; font-size:17px; }
+  .md-body p{ margin:0 0 10px; font-size:14.5px; }
+  .md-body ul,.md-body ol{ margin:0 0 12px; padding-left:22px; font-size:14.5px; }
+  .md-body li{ margin:0 0 5px; }
+  .md-body code{ font-family:var(--mono); font-size:12.5px; color:var(--amber); }
+  .md-body table{ width:100%; border-collapse:collapse; margin:0 0 14px; font-size:13.5px; }
+  .md-body th,.md-body td{ border:1px solid var(--line); padding:7px 10px; text-align:left; vertical-align:top; }
+  .md-body th{ background:var(--bg-raise); color:var(--ink); font-weight:600; }
+  .md-body blockquote{ margin:0 0 12px; padding:8px 14px; border-left:3px solid var(--amber-dim);
+    color:var(--ink-dim); font-size:14px; }
+
+  .ai-rule{ background:var(--bg-card); border:1px solid var(--line); border-radius:10px; padding:22px; }
+  .ai-rule .oneline{ margin:0 0 16px; padding:13px 16px; font-size:15.5px;
+    background:rgba(242,184,75,.07); border-left:3px solid var(--amber); border-radius:0 6px 6px 0; }
+  .ai-rule .oneline b{ color:var(--amber); }
+  .ai-rule table{ width:100%; border-collapse:collapse; font-size:13.5px; margin:0 0 12px; }
+  .ai-rule th,.ai-rule td{ border:1px solid var(--line); padding:7px 10px; text-align:left; vertical-align:top; }
+  .ai-rule th{ background:var(--bg-raise); color:var(--ink-dim); font-weight:500; }
+  .ai-rule .caps{ margin:16px 0 6px; font-family:var(--mono); font-size:12.5px; color:var(--ink-dim); }
+  .ai-rule .dl{ margin:0; padding-left:18px; }
+  .ai-rule .dl li{ font-size:14px; margin:0 0 6px; }
+  footer{ max-width:760px; margin:40px auto 0; padding:24px; color:var(--ink-dim);
+    font-size:13px; border-top:1px solid var(--line); }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <p class="eyebrow-line">// C++ How to Program &nbsp;·&nbsp; 14장 28~69쪽 &nbsp;·&nbsp; 14주차</p>
+  <h1>랜덤 접근 파일 — 바로 가서 읽고, 고치고, 지우기</h1>
+  <p>14장 슬라이드 28~69쪽 — 고정 길이 레코드, write·read와 reinterpret_cast, 빈 레코드 파일 만들기, 계좌번호 자리에 바로 쓰기, 순서대로 읽기, 트랜잭션 처리(추가·갱신·삭제)를 01 이론 → 02 토론·검증 → 03 실습 순서로 확인합니다.</p>
+  <p><b>02 토론·검증은 2인 1조로 진행합니다.</b> 한 사람이 코드를 한 곳만 바꾸고, 다른 사람이
+  <b>실행하기 전에 질문</b>합니다. 예측을 말하고 실행해 확인한 뒤, 원인을 둘이 합의해 기록합니다.
+  <b>03 실습</b>은 랜덤 접근 파일 만들기·읽기 → 텍스트 파일을 이진 파일로 옮겨 바로 찾기 → 학생 기록 관리 시스템의 세 문제입니다.</p>
+  <p class="navback"><a href="../">← 전체 주차 목록으로</a></p>
+</header>
+
+<main>
+  <section class="block" id="ai-block">
+    <div class="block-head"><span class="idx">AI</span><h2>AI 사용 규칙 — 과제를 시작하기 전에</h2></div>
+    <div class="ai-rule">
+      <p class="oneline"><b>AI를 썼는지로 채점하지 않습니다. 스스로 확인하세요 — 내가 설명할 수 있는 코드인가?</b></p>
+      <table>
+        <thead><tr><th>구역</th><th>AI 사용</th><th>조건</th></tr></thead>
+        <tbody>
+          <tr><td>개념 학습·예습·복습<br>(01 이론 확인 문제 포함)</td><td><b>자유</b></td><td>답을 그대로 옮기지 말고, 물어본 것은 <b>내 말로 3줄 요약</b>해 노트에 남깁니다.</td></tr>
+          <tr><td>실습 코드<br>(03 실습)</td><td><b>조건부</b></td><td>사용 공개 + 구두 설명. 두 조건을 지키면 자유롭게 쓸 수 있습니다.</td></tr>
+          <tr><td>시험·퀴즈·구두 확인</td><td><b>전면 금지</b></td><td>대면·종이. 전자기기 사용 불가.</td></tr>
+        </tbody>
+      </table>
+      <p class="caps">제출물</p>
+      <ul class="dl">
+        <li><b>토론 기록</b> — 02의 기록표(예측·결과·원인·추가 질문)와 둘이 만든 질문</li>
+        <li><b>확인 기록</b> — 각 문제의 "확인할 것"에 적은 관찰 결과</li>
+        <li><b>실행 화면</b> — 입력과 출력</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="block" id="th-block">
+    <div class="block-head"><span class="idx">01</span><h2>이론 확인 문제 — 4지선다 13문항</h2></div>
+    <p class="lead">보기를 누르면 바로 정답 여부가 표시됩니다. 점수는 매기지 않습니다 — 틀린 문항의 해설을 읽고 넘어가세요.</p>
+    <div class="qlist">
+<div class="qcard" data-ans="③">
+  <p class="qtext"><span class="qn">Q1.</span> 파일 맨 앞에 학생 수를 담는 <code>int</code> 하나(4바이트)가 있고, 그 뒤에 32바이트짜리 <code>Student</code> 레코드가 학번 1번부터 이어집니다. 학번 3번 레코드의 시작 위치는?</p>
+  <pre>int id = 3;
+// sizeof(Student)는 32
+cout &lt;&lt; sizeof(int) + (id - 1) * sizeof(Student);</pre>
+  <div class="opts"><div class="opt" role="button" tabindex="0" data-k="①"><span class="k">①</span><span class="t"><code>64</code></span></div><div class="opt" role="button" tabindex="0" data-k="②"><span class="k">②</span><span class="t"><code>96</code></span></div><div class="opt" role="button" tabindex="0" data-k="③"><span class="k">③</span><span class="t"><code>68</code></span></div><div class="opt" role="button" tabindex="0" data-k="④"><span class="k">④</span><span class="t"><code>100</code></span></div></div>
+  <p class="feedback" hidden></p>
+  <details class="sol"><summary>정답 및 해설 보기</summary>
+    <p><b>정답 ③</b></p>
+<p>레코드 앞에 다른 데이터(헤더)가 있으면 그 크기만큼 모든 위치가 뒤로 밀립니다. 4 + 2 × 32 = 68입니다. 헤더를 빼먹으면(①) 모든 레코드를 4바이트씩 어긋나게 읽고 씁니다. 03 실습 문제 3의 파일 구조가 이 모양입니다. 근거: 14.6 (슬라이드 28~29쪽)</p>
+  </details>
+</div>
+<div class="qcard" data-ans="①">
+  <p class="qtext"><span class="qn">Q2.</span> <code>int n = 7;</code>을 이진 파일에 그대로 쓰려고 합니다. 다음 중 <b>컴파일되는</b> 것은? (<code>out</code>은 <code>ofstream</code>)</p>
+  
+  <div class="opts"><div class="opt" role="button" tabindex="0" data-k="①"><span class="k">①</span><span class="t"><code>out.write(reinterpret_cast&lt;const char*&gt;(&amp;n), sizeof(n));</code></span></div><div class="opt" role="button" tabindex="0" data-k="②"><span class="k">②</span><span class="t"><code>out.write(static_cast&lt;const char*&gt;(&amp;n), sizeof(n));</code></span></div><div class="opt" role="button" tabindex="0" data-k="③"><span class="k">③</span><span class="t"><code>out.write(&amp;n, sizeof(n));</code></span></div><div class="opt" role="button" tabindex="0" data-k="④"><span class="k">④</span><span class="t"><code>out.write(n, sizeof(n));</code></span></div></div>
+  <p class="feedback" hidden></p>
+  <details class="sol"><summary>정답 및 해설 보기</summary>
+    <p><b>정답 ①</b></p>
+<p><code>write</code>의 첫 인자는 <code>const char*</code>입니다. <code>&amp;n</code>은 <code>int*</code>라서 그대로(③) 넘길 수 없고, <code>static_cast</code>는 관계없는 포인터 타입 사이의 변환을 허용하지 않습니다(②). 포인터를 관계없는 타입으로 다시 해석하는 것은 <code>reinterpret_cast</code>의 역할입니다. ④는 주소가 아니라 값 자체를 넘겨 컴파일 오류입니다. 근거: 14.6 (슬라이드 30~31쪽)</p>
+  </details>
+</div>
+<div class="qcard" data-ans="④">
+  <p class="qtext"><span class="qn">Q3.</span> 같은 정수를 한 번은 <code>&lt;&lt;</code>로, 한 번은 <code>write</code>로 파일에 썼습니다. 두 파일의 크기(바이트)는? (<code>int</code>는 4바이트)</p>
+  <pre>int n = 1234567;
+{ ofstream t("t.txt"); t &lt;&lt; n; }
+{ ofstream b("b.dat", ios::binary);
+  b.write(reinterpret_cast&lt;const char*&gt;(&amp;n),
+          sizeof(n)); }
+// 두 파일의 크기를 차례로 출력</pre>
+  <div class="opts"><div class="opt" role="button" tabindex="0" data-k="①"><span class="k">①</span><span class="t"><code>4 4</code></span></div><div class="opt" role="button" tabindex="0" data-k="②"><span class="k">②</span><span class="t"><code>7 7</code></span></div><div class="opt" role="button" tabindex="0" data-k="③"><span class="k">③</span><span class="t"><code>4 7</code></span></div><div class="opt" role="button" tabindex="0" data-k="④"><span class="k">④</span><span class="t"><code>7 4</code></span></div></div>
+  <p class="feedback" hidden></p>
+  <details class="sol"><summary>정답 및 해설 보기</summary>
+    <p><b>정답 ④</b></p>
+<p><code>&lt;&lt;</code>는 값을 문자로 바꿔 쓰므로 자릿수만큼(7바이트) 씁니다. <code>write</code>는 메모리의 바이트를 그대로 쓰므로 값이 얼마든 항상 <code>sizeof(int)</code> = 4바이트입니다. 값과 상관없이 크기가 일정하다는 점이 고정 길이 레코드의 바탕입니다. 근거: 14.7 (슬라이드 32~33쪽)</p>
+  </details>
+</div>
+<div class="qcard" data-ans="③">
+  <p class="qtext"><span class="qn">Q4.</span> 다음 코드의 출력은?</p>
+  <pre>struct S { std::string s; };
+S a{"Kim"};
+S b{std::string(1000, 'x')};
+cout &lt;&lt; (sizeof(a) == sizeof(b)) &lt;&lt; " "
+     &lt;&lt; (sizeof(a) == sizeof(S));</pre>
+  <div class="opts"><div class="opt" role="button" tabindex="0" data-k="①"><span class="k">①</span><span class="t"><code>0 1</code></span></div><div class="opt" role="button" tabindex="0" data-k="②"><span class="k">②</span><span class="t"><code>0 0</code></span></div><div class="opt" role="button" tabindex="0" data-k="③"><span class="k">③</span><span class="t"><code>1 1</code></span></div><div class="opt" role="button" tabindex="0" data-k="④"><span class="k">④</span><span class="t"><code>1 0</code></span></div></div>
+  <p class="feedback" hidden></p>
+  <details class="sol"><summary>정답 및 해설 보기</summary>
+    <p><b>정답 ③</b></p>
+<p><code>sizeof</code>는 컴파일할 때 정해지는 <b>타입의</b> 크기라서, 문자열이 3글자든 1000글자든 같습니다. <code>std::string</code> 객체에는 글자 자체가 아니라 글자를 관리하는 내부 정보(글자가 있는 메모리의 주소 등)가 들어 있습니다. 그래서 <code>string</code> 멤버를 가진 객체를 <code>write</code>로 그대로 쓰면 이름 대신 그 실행에서만 의미 있는 주소 값이 저장되고, 다른 실행에서 읽으면 깨집니다. <code>ClientData</code>가 이름을 <code>char</code> 배열로 두는 이유입니다. 근거: 14.7 (슬라이드 34~35쪽)</p>
+  </details>
+</div>
+<div class="qcard" data-ans="②">
+  <p class="qtext"><span class="qn">Q5.</span> <code>ClientData::setLastName</code>과 같은 방식으로 이름을 복사합니다. 출력은?</p>
+  <pre>char lastName[15];
+string s = "Worthington-Smith";              // 17글자
+size_t length = s.size();
+length = (length &lt; 15 ? length : 14);
+s.copy(lastName, length);
+lastName[length] = '\0';
+cout &lt;&lt; lastName &lt;&lt; " " &lt;&lt; length;</pre>
+  <div class="opts"><div class="opt" role="button" tabindex="0" data-k="①"><span class="k">①</span><span class="t"><code>Worthington-Smith 17</code></span></div><div class="opt" role="button" tabindex="0" data-k="②"><span class="k">②</span><span class="t"><code>Worthington-Sm 14</code></span></div><div class="opt" role="button" tabindex="0" data-k="③"><span class="k">③</span><span class="t"><code>Worthington-Smi 15</code></span></div><div class="opt" role="button" tabindex="0" data-k="④"><span class="k">④</span><span class="t"><code>Worthington-S 13</code></span></div></div>
+  <p class="feedback" hidden></p>
+  <details class="sol"><summary>정답 및 해설 보기</summary>
+    <p><b>정답 ②</b></p>
+<p>배열 크기는 15지만 끝에 널 문자 자리를 남겨야 하므로 최대 14글자만 복사합니다. 15글자 이상인 이름은 잘리고, 덕분에 레코드 길이는 항상 같게 유지됩니다. 근거: 14.7 (슬라이드 37쪽, 37~41행)</p>
+  </details>
+</div>
+<div class="qcard" data-ans="①">
+  <p class="qtext"><span class="qn">Q6.</span> <code>ClientData</code>의 데이터 멤버는 <code>int accountNumber; char lastName[15]; char firstName[10]; double balance;</code>입니다. Visual Studio(x64)에서 <code>sizeof(ClientData)</code>는?</p>
+  
+  <div class="opts"><div class="opt" role="button" tabindex="0" data-k="①"><span class="k">①</span><span class="t"><code>40</code></span></div><div class="opt" role="button" tabindex="0" data-k="②"><span class="k">②</span><span class="t"><code>37</code></span></div><div class="opt" role="button" tabindex="0" data-k="③"><span class="k">③</span><span class="t"><code>48</code></span></div><div class="opt" role="button" tabindex="0" data-k="④"><span class="k">④</span><span class="t"><code>33</code></span></div></div>
+  <p class="feedback" hidden></p>
+  <details class="sol"><summary>정답 및 해설 보기</summary>
+    <p><b>정답 ①</b></p>
+<p>멤버 크기를 더하면 4 + 15 + 10 + 8 = 37이지만, <code>double</code>은 8의 배수 위치에 놓이도록 앞에 빈 바이트(패딩)가 3개 들어가 40이 됩니다. 그래서 레코드 위치는 손으로 계산한 숫자 대신 항상 <code>sizeof</code>로 구합니다. 근거: 14.7 (슬라이드 34~35쪽)</p>
+  </details>
+</div>
+<div class="qcard" data-ans="④">
+  <p class="qtext"><span class="qn">Q7.</span> 슬라이드 43~44쪽 예제처럼 빈 레코드 100개를 썼습니다(<code>sizeof(ClientData)</code>는 40). 마지막 <code>tellp()</code>의 출력은?</p>
+  <pre>ofstream out("credit.dat", ios::out | ios::binary);
+ClientData blank{ 0, "", "", 0.0 };
+for (int i = 0; i &lt; 100; ++i)
+    out.write(reinterpret_cast&lt;const char*&gt;(&amp;blank),
+              sizeof(ClientData));
+cout &lt;&lt; out.tellp();</pre>
+  <div class="opts"><div class="opt" role="button" tabindex="0" data-k="①"><span class="k">①</span><span class="t"><code>100</code></span></div><div class="opt" role="button" tabindex="0" data-k="②"><span class="k">②</span><span class="t"><code>3700</code></span></div><div class="opt" role="button" tabindex="0" data-k="③"><span class="k">③</span><span class="t"><code>3960</code></span></div><div class="opt" role="button" tabindex="0" data-k="④"><span class="k">④</span><span class="t"><code>4000</code></span></div></div>
+  <p class="feedback" hidden></p>
+  <details class="sol"><summary>정답 및 해설 보기</summary>
+    <p><b>정답 ④</b></p>
+<p>레코드 100개 × 40바이트 = 4000바이트를 썼으므로 쓰기 위치는 4000입니다. 빈 레코드로 자리를 미리 만들어 두면, 이후 어느 계좌번호든 그 자리로 바로 가서 쓸 수 있습니다. 근거: 14.7 (슬라이드 43~44쪽)</p>
+  </details>
+</div>
+<div class="qcard" data-ans="②">
+  <p class="qtext"><span class="qn">Q8.</span> <code>credit.dat</code>가 없는 상태에서 실행했습니다. 출력은?</p>
+  <pre>fstream f("credit.dat",
+          ios::in | ios::out | ios::binary);
+cout &lt;&lt; !f;
+ofstream g("credit.dat", ios::out | ios::binary);
+fstream h("credit.dat",
+          ios::in | ios::out | ios::binary);
+cout &lt;&lt; !h;</pre>
+  <div class="opts"><div class="opt" role="button" tabindex="0" data-k="①"><span class="k">①</span><span class="t"><code>00</code></span></div><div class="opt" role="button" tabindex="0" data-k="②"><span class="k">②</span><span class="t"><code>10</code></span></div><div class="opt" role="button" tabindex="0" data-k="③"><span class="k">③</span><span class="t"><code>01</code></span></div><div class="opt" role="button" tabindex="0" data-k="④"><span class="k">④</span><span class="t"><code>11</code></span></div></div>
+  <p class="feedback" hidden></p>
+  <details class="sol"><summary>정답 및 해설 보기</summary>
+    <p><b>정답 ②</b></p>
+<p><code>ios::in</code>이 들어간 모드는 파일이 이미 있어야 열립니다. 그래서 처음 <code>f</code>는 실패하고, <code>ofstream</code>으로 파일을 만든 뒤의 <code>h</code>는 성공합니다. 슬라이드 46~49쪽 예제(쓰기)와 58~69쪽 예제(은행 계좌 프로그램)가 슬라이드 43~44쪽 예제(빈 레코드 파일 만들기)를 먼저 실행했다고 가정하는 이유입니다. 근거: 14.8 (슬라이드 50쪽), 14.10 (슬라이드 57쪽)</p>
+  </details>
+</div>
+<div class="qcard" data-ans="④">
+  <p class="qtext"><span class="qn">Q9.</span> 50바이트짜리 파일을 24바이트 레코드 단위로 세 번 읽었습니다. 출력은?</p>
+  <pre>R r;                 // sizeof(R)은 24
+in.read(reinterpret_cast&lt;char*&gt;(&amp;r), sizeof(R));
+cout &lt;&lt; in.gcount() &lt;&lt; " ";
+in.read(reinterpret_cast&lt;char*&gt;(&amp;r), sizeof(R));
+cout &lt;&lt; in.gcount() &lt;&lt; " ";
+in.read(reinterpret_cast&lt;char*&gt;(&amp;r), sizeof(R));
+cout &lt;&lt; in.gcount() &lt;&lt; " " &lt;&lt; in.fail() &lt;&lt; in.eof();</pre>
+  <div class="opts"><div class="opt" role="button" tabindex="0" data-k="①"><span class="k">①</span><span class="t"><code>24 24 24 00</code></span></div><div class="opt" role="button" tabindex="0" data-k="②"><span class="k">②</span><span class="t"><code>24 24 0 11</code></span></div><div class="opt" role="button" tabindex="0" data-k="③"><span class="k">③</span><span class="t"><code>24 24 2 10</code></span></div><div class="opt" role="button" tabindex="0" data-k="④"><span class="k">④</span><span class="t"><code>24 24 2 11</code></span></div></div>
+  <p class="feedback" hidden></p>
+  <details class="sol"><summary>정답 및 해설 보기</summary>
+    <p><b>정답 ④</b></p>
+<p>앞의 두 번은 24바이트씩 읽고, 세 번째는 남은 2바이트만 읽습니다. <code>read</code>는 요청한 바이트보다 적게 읽으면 failbit를 켜고, 파일 끝에 닿았으므로 eofbit도 켜집니다. <code>gcount()</code>로 실제로 몇 바이트를 읽었는지 확인할 수 있습니다. 파일 크기가 레코드 크기의 배수가 아니면 파일이 손상된 것입니다. 근거: 14.9 (슬라이드 52쪽), 13장 13.5</p>
+  </details>
+</div>
+<div class="qcard" data-ans="③">
+  <p class="qtext"><span class="qn">Q10.</span> 함수 <code>void outputLine(ostream&amp; out, int a)</code>가 있습니다. 다음 호출 중 <b>컴파일되지 않는</b> 것은?</p>
+  
+  <div class="opts"><div class="opt" role="button" tabindex="0" data-k="①"><span class="k">①</span><span class="t"><code>outputLine(cout, 1);</code></span></div><div class="opt" role="button" tabindex="0" data-k="②"><span class="k">②</span><span class="t"><code>ofstream f("o.txt"); outputLine(f, 2);</code></span></div><div class="opt" role="button" tabindex="0" data-k="③"><span class="k">③</span><span class="t"><code>ifstream f("o.txt"); outputLine(f, 2);</code></span></div><div class="opt" role="button" tabindex="0" data-k="④"><span class="k">④</span><span class="t"><code>outputLine(cerr, 3);</code></span></div></div>
+  <p class="feedback" hidden></p>
+  <details class="sol"><summary>정답 및 해설 보기</summary>
+    <p><b>정답 ③</b></p>
+<p><code>ostream&amp;</code> 매개변수에는 <code>ostream</code>이나 그 파생 클래스 객체(<code>cout</code>, <code>cerr</code>, <code>ofstream</code>)를 넘길 수 있습니다. <code>ifstream</code>은 <code>istream</code>의 파생 클래스라 넘길 수 없습니다. 슬라이드 53~55쪽 예제와 58~69쪽 예제의 <code>outputLine</code>이 화면 출력과 텍스트 파일 출력에 같은 함수를 쓰는 원리입니다. 근거: 14.9 (슬라이드 56쪽), 14.10 (슬라이드 63쪽 110행)</p>
+  </details>
+</div>
+<div class="qcard" data-ans="②">
+  <p class="qtext"><span class="qn">Q11.</span> 레코드 4개(번호 1~4, 잔액 100~400)가 있습니다. 2번 레코드의 잔액에 50을 더하는 코드를 실행했습니다. 마지막 줄의 출력은?</p>
+  <pre>fstream io("u.dat", ios::in | ios::out | ios::binary);
+R r;
+io.seekg(1 * sizeof(R));
+io.read(reinterpret_cast&lt;char*&gt;(&amp;r), sizeof(R));
+r.b += 50;
+io.seekp(2 * sizeof(R));
+io.write(reinterpret_cast&lt;const char*&gt;(&amp;r), sizeof(R));
+// 처음부터 모든 레코드를 "번호:잔액 " 형식으로 출력</pre>
+  <div class="opts"><div class="opt" role="button" tabindex="0" data-k="①"><span class="k">①</span><span class="t"><code>1:100 2:250 3:300 4:400</code></span></div><div class="opt" role="button" tabindex="0" data-k="②"><span class="k">②</span><span class="t"><code>1:100 2:200 2:250 4:400</code></span></div><div class="opt" role="button" tabindex="0" data-k="③"><span class="k">③</span><span class="t"><code>1:100 2:250 2:250 4:400</code></span></div><div class="opt" role="button" tabindex="0" data-k="④"><span class="k">④</span><span class="t"><code>1:100 2:200 3:350 4:400</code></span></div></div>
+  <p class="feedback" hidden></p>
+  <details class="sol"><summary>정답 및 해설 보기</summary>
+    <p><b>정답 ②</b></p>
+<p>2번 레코드는 <code>(2 − 1) × sizeof(R)</code> 위치에서 제대로 읽었지만, 다시 쓸 때 <code>2 × sizeof(R)</code>, 곧 3번 자리로 갔습니다. 그래서 2번은 그대로 200이고, 3번 자리가 2번 레코드(잔액 250)로 덮여 사라졌습니다. 갱신은 "읽은 자리 그대로 다시 쓰기"이므로 읽기와 쓰기의 위치 계산이 같아야 합니다. 근거: 14.10 (슬라이드 64~65쪽, updateRecord)</p>
+  </details>
+</div>
+<div class="qcard" data-ans="①">
+  <p class="qtext"><span class="qn">Q12.</span> 레코드 4개(각 24바이트, 번호 1~4)가 있는 파일에서 2번 레코드를 빈 레코드로 덮어썼습니다. 출력은?</p>
+  <pre>R blank{ 0, "", 0 };
+io.seekp(1 * sizeof(R));
+io.write(reinterpret_cast&lt;const char*&gt;(&amp;blank),
+         sizeof(R));
+io.seekg(0, ios::end);
+cout &lt;&lt; io.tellg() &lt;&lt; " ";
+// 처음부터 읽어 번호가 0이 아닌 레코드 수를 센 뒤 출력</pre>
+  <div class="opts"><div class="opt" role="button" tabindex="0" data-k="①"><span class="k">①</span><span class="t"><code>96 3</code></span></div><div class="opt" role="button" tabindex="0" data-k="②"><span class="k">②</span><span class="t"><code>72 3</code></span></div><div class="opt" role="button" tabindex="0" data-k="③"><span class="k">③</span><span class="t"><code>96 4</code></span></div><div class="opt" role="button" tabindex="0" data-k="④"><span class="k">④</span><span class="t"><code>72 4</code></span></div></div>
+  <p class="feedback" hidden></p>
+  <details class="sol"><summary>정답 및 해설 보기</summary>
+    <p><b>정답 ①</b></p>
+<p>랜덤 접근 파일의 삭제는 그 자리를 빈 레코드로 덮어쓰는 것입니다. 파일 크기는 그대로 96바이트(4 × 24)이고, 비어 있지 않은 레코드만 3개로 줄어듭니다. 자리를 남겨 두므로 나중에 같은 번호로 다시 추가할 수 있습니다. 근거: 14.10 (슬라이드 67~68쪽, deleteRecord)</p>
+  </details>
+</div>
+<div class="qcard" data-ans="④">
+  <p class="qtext"><span class="qn">Q13.</span> 슬라이드 69쪽 <code>getAccount</code>처럼 계좌번호를 받습니다. <code>0</code>, <code>101</code>, <code>50</code>을 차례로 입력하면 출력은?</p>
+  <pre>int accountNumber;
+int tries = 0;
+do {
+    cin &gt;&gt; accountNumber;
+    ++tries;
+} while (accountNumber &lt; 1 || accountNumber &gt; 100);
+cout &lt;&lt; accountNumber &lt;&lt; " " &lt;&lt; tries;</pre>
+  <div class="opts"><div class="opt" role="button" tabindex="0" data-k="①"><span class="k">①</span><span class="t"><code>0 1</code></span></div><div class="opt" role="button" tabindex="0" data-k="②"><span class="k">②</span><span class="t"><code>101 2</code></span></div><div class="opt" role="button" tabindex="0" data-k="③"><span class="k">③</span><span class="t"><code>50 1</code></span></div><div class="opt" role="button" tabindex="0" data-k="④"><span class="k">④</span><span class="t"><code>50 3</code></span></div></div>
+  <p class="feedback" hidden></p>
+  <details class="sol"><summary>정답 및 해설 보기</summary>
+    <p><b>정답 ④</b></p>
+<p>조건이 <code>||</code>라서 1보다 작거나 100보다 크면 다시 묻습니다. 0과 101은 둘 다 범위 밖이라 반복하고, 세 번째 입력 50에서 끝납니다. 13주차의 신용 조회 프로그램(슬라이드 23쪽)이 <code>&amp;&amp;</code>로 써서 모든 값을 그냥 통과시킨 것과 비교해 보세요. 근거: 14.10 (슬라이드 69쪽, 249~261행)</p>
+  </details>
+</div>
+    </div>
+  </section>
+
+  <section class="block" id="dg-block">
+    <div class="block-head"><span class="idx">02</span><h2>토론·검증 — 2인 1조로 묻고 확인하기</h2></div>
+    <div class="md-body"><p>제공 코드는 두 벌입니다. <b>A</b>(<code>random_rw.cpp</code>)는 빈 레코드 파일을 만들고, 계좌번호 자리에 바로 쓰고, 처음부터 읽고, 한 레코드를 바로 찾습니다. <b>B</b>(<code>update.cpp</code>)는 슬라이드 57~69쪽의 트랜잭션 처리 프로그램을 줄인 것으로, 레코드를 추가·갱신·삭제합니다. 둘 다 입력이 없고, 실행한 폴더에 이진 파일(<code>bank.dat</code>, <code>ledger.dat</code>)을 만듭니다. Visual Studio에서 디버그 실행하면 그 폴더는 프로젝트 폴더입니다.</p>
+<p><b>역할</b> — 두 사람이 학생 1과 학생 2를 정하세요. <b>홀수 문항은 학생 1이 조작자, 학생 2가 질문자</b>이고, <b>짝수 문항은 반대</b>입니다.</p>
+<ul>
+<li><b>조작자</b>는 코드를 한 곳만 바꾸고, 실행하기 전에 질문에 답하며 결과를 예측합니다.</li>
+<li><b>질문자</b>는 질문 카드를 읽어 묻고, 조작자의 예측과 이유를 기록표에 적습니다. 카드에 없는 질문도 하나 이상 만들어 물으세요.</li>
+</ul>
+<p><b>진행 순서</b></p>
+<ol>
+<li><b>기준선</b> — A와 B를 바꾸지 않고 한 번씩 실행해, 둘이 함께 화면 전체를 적으세요.</li>
+<li><b>바꾸기</b> — 조작자가 문항이 지정한 한 곳만 바꾸세요. 아직 실행하지 마세요.</li>
+<li><b>실행 전 질문</b> — 질문자가 질문 카드의 "실행 전" 질문을 묻고, 조작자는 예측과 이유를 말합니다. 질문자는 그 답을 기록표에 적으세요.</li>
+<li><b>실행과 비교</b> — 실행해서 예측과 다른 줄을 찾으세요.</li>
+<li><b>실행 후 토론</b> — "실행 후" 질문과 직접 만든 질문으로 토론해, 원인을 한 문장으로 합의해 적으세요.</li>
+<li><b>되돌리기</b> — 코드를 원래대로 되돌리고, 역할을 바꿔 다음 문항으로 가세요.</li>
+</ol>
+<p><b>질문을 만드는 네 가지 방법</b> — 질문 카드 외의 질문은 이 틀을 빌려 만드세요.</p>
+<table><thead><tr><th>유형</th><th>틀</th><th>예</th></tr></thead><tbody><tr><td>예측</td><td>"실행하면 몇 바이트(몇 개, 어떤 값)가 나올까?"</td><td>"file= 뒤의 숫자는 얼마일까?"</td></tr><tr><td>이유</td><td>"왜 그 값이 나왔다고 생각해?"</td><td>"왜 빈 레코드가 출력되지 않았어?"</td></tr><tr><td>변형</td><td>"이 줄을 ~로 바꾸면 어떻게 될까?"</td><td>"sizeof(Account) 대신 24라고 쓰면?"</td></tr><tr><td>연결</td><td>"슬라이드 몇 쪽의 어떤 코드와 같은 일이야?"</td><td>"슬라이드 64~65쪽 updateRecord의 어느 줄이야?"</td></tr></tbody></table>
+<p><b>기록표</b></p>
+<table><thead><tr><th>문항</th><th>질문자</th><th>조작자의 예측과 이유</th><th>실제 결과</th><th>원인(둘이 합의)</th><th>직접 만든 질문과 답</th></tr></thead><tbody><tr><td>1</td><td></td><td></td><td></td><td></td><td></td></tr><tr><td>2</td><td></td><td></td><td></td><td></td><td></td></tr><tr><td>3</td><td></td><td></td><td></td><td></td><td></td></tr><tr><td>4</td><td></td><td></td><td></td><td></td><td></td></tr><tr><td>5</td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table></div>
+    <div class="md-card">
+  <p class="md-tag">제공 코드</p>
+  <h3>제공 코드 A — 랜덤 접근 파일 만들기·쓰기·읽기 (파일 <code>src/discuss/random_rw.cpp</code>)</h3>
+  <div class="md-body"><pre>// random_rw.cpp — 14주차 02 토론·검증 · 제공 코드 A (랜덤 접근 파일 만들기·쓰기·읽기)
+// 슬라이드 28~56쪽: 고정 길이 레코드, write/read, reinterpret_cast, seekp/seekg, 순차 읽기
+//
+// 입력은 없습니다. 실행하면 같은 폴더에 bank.dat를 만듭니다.
+#include &lt;iostream&gt;
+#include &lt;iomanip&gt;
+#include &lt;fstream&gt;
+using namespace std;
+
+struct Account
+{
+    int number;          // 계좌번호 1~10, 0이면 빈 레코드
+    char name[12];       // 고정 길이 이름 (std::string을 쓰지 않는다)
+    double balance;
+};
+
+const int SLOTS = 10;
+
+int main()
+{
+    cout &lt;&lt; fixed &lt;&lt; setprecision(2);
+
+    // ---- 1) 빈 레코드 10개로 파일 만들기 (슬라이드 43~44쪽) ----
+    {
+        ofstream out("bank.dat", ios::out | ios::binary);
+        Account blank = { 0, "", 0.0 };
+        for (int i = 0; i &lt; SLOTS; ++i)
+            out.write(reinterpret_cast&lt;const char*&gt;(&amp;blank), sizeof(Account));
+    }
+
+    fstream io("bank.dat", ios::in | ios::out | ios::binary);
+    if (!io) {
+        cerr &lt;&lt; "cannot open bank.dat\n";
+        return 1;
+    }
+    io.seekg(0, ios::end);
+    cout &lt;&lt; "sizeof(Account)=" &lt;&lt; sizeof(Account) &lt;&lt; " file=" &lt;&lt; io.tellg() &lt;&lt; '\n';
+
+    // ---- 2) 계좌번호 자리에 바로 쓰기 (슬라이드 46~51쪽) ----
+    const Account data[3] = {
+        { 7, "Kim", 350.0 },
+        { 2, "Lee", 120.5 },
+        { 10, "Park", -20.0 }
+    };
+    for (const Account&amp; a : data) {
+        io.seekp((a.number - 1) * sizeof(Account));                    // (A) 위치 계산
+        io.write(reinterpret_cast&lt;const char*&gt;(&amp;a), sizeof(Account));
+    }
+    io.seekg(0, ios::end);
+    cout &lt;&lt; "after write file=" &lt;&lt; io.tellg() &lt;&lt; '\n';
+
+    // ---- 3) 처음부터 순서대로 읽으며 빈 레코드 건너뛰기 (슬라이드 53~55쪽) ----
+    io.seekg(0);
+    Account a;
+    io.read(reinterpret_cast&lt;char*&gt;(&amp;a), sizeof(Account));             // 먼저 한 번 읽기
+    while (io &amp;&amp; !io.eof()) {                                          // (B)
+        if (a.number != 0)
+            cout &lt;&lt; "  slot " &lt;&lt; setw(2) &lt;&lt; a.number &lt;&lt; ": "
+                 &lt;&lt; left &lt;&lt; setw(6) &lt;&lt; a.name &lt;&lt; right &lt;&lt; setw(8) &lt;&lt; a.balance &lt;&lt; '\n';
+        io.read(reinterpret_cast&lt;char*&gt;(&amp;a), sizeof(Account));         // 다음 레코드
+    }
+    cout &lt;&lt; "last gcount=" &lt;&lt; io.gcount() &lt;&lt; '\n';
+
+    // ---- 4) 계좌번호로 바로 찾기 ----
+    io.clear();                                                        // (C) eofbit·failbit 지우기
+    io.seekg((7 - 1) * sizeof(Account));
+    io.read(reinterpret_cast&lt;char*&gt;(&amp;a), sizeof(Account));
+    if (io &amp;&amp; a.number != 0)
+        cout &lt;&lt; "find 7 -&gt; " &lt;&lt; a.number &lt;&lt; ' ' &lt;&lt; a.name &lt;&lt; ' ' &lt;&lt; a.balance &lt;&lt; '\n';
+    else
+        cout &lt;&lt; "find 7 -&gt; empty\n";
+    return 0;
+}</pre></div>
+</div>
+<div class="md-card">
+  <p class="md-tag">제공 코드</p>
+  <h3>제공 코드 B — 레코드 추가·갱신·삭제 (파일 <code>src/discuss/update.cpp</code>)</h3>
+  <div class="md-body"><pre>// update.cpp — 14주차 02 토론·검증 · 제공 코드 B (레코드 추가·갱신·삭제)
+// 슬라이드 57~69쪽(트랜잭션 처리 프로그램)의 newRecord·updateRecord·deleteRecord를 줄인 코드
+//
+// 입력은 없습니다. 실행하면 같은 폴더에 ledger.dat를 만듭니다.
+#include &lt;iostream&gt;
+#include &lt;fstream&gt;
+using namespace std;
+
+struct Rec
+{
+    int number;          // 1~5, 0이면 빈 레코드
+    char name[12];
+    double balance;
+};
+
+const int SLOTS = 5;
+
+// 빈 레코드가 아닌 것만 한 줄로 보여 준다 (처음부터 끝까지 읽기)
+void list(fstream&amp; io, const char* tag)
+{
+    io.seekg(0);
+    Rec r;
+    int n = 0;
+    cout &lt;&lt; "[" &lt;&lt; tag &lt;&lt; "]";
+    while (io.read(reinterpret_cast&lt;char*&gt;(&amp;r), sizeof(Rec))) {
+        if (r.number != 0) {
+            cout &lt;&lt; ' ' &lt;&lt; r.number &lt;&lt; ':' &lt;&lt; r.name &lt;&lt; '=' &lt;&lt; r.balance;
+            ++n;
+        }
+    }
+    cout &lt;&lt; "  (" &lt;&lt; n &lt;&lt; " records)\n";
+    io.clear();                         // 끝까지 읽어 켜진 eofbit·failbit를 지워 다음 작업이 동작하게 한다
+}
+
+// 빈 자리일 때만 쓴다 (newRecord)
+bool addRecord(fstream&amp; io, const Rec&amp; r)
+{
+    Rec old;
+    io.clear();
+    io.seekg((r.number - 1) * sizeof(Rec));
+    io.read(reinterpret_cast&lt;char*&gt;(&amp;old), sizeof(Rec));
+    if (io &amp;&amp; old.number != 0)                                   // (A) 빈 자리인지 확인
+        return false;
+    io.clear();
+    io.seekp((r.number - 1) * sizeof(Rec));
+    io.write(reinterpret_cast&lt;const char*&gt;(&amp;r), sizeof(Rec));
+    return true;
+}
+
+int main()
+{
+    // ---- 1) 빈 레코드 5개로 파일 만들기 ----
+    {
+        ofstream out("ledger.dat", ios::out | ios::binary);
+        Rec blank = { 0, "", 0.0 };
+        for (int i = 0; i &lt; SLOTS; ++i)
+            out.write(reinterpret_cast&lt;const char*&gt;(&amp;blank), sizeof(Rec));
+    }
+    fstream io("ledger.dat", ios::in | ios::out | ios::binary);
+    if (!io) {
+        cerr &lt;&lt; "cannot open ledger.dat\n";
+        return 1;
+    }
+
+    // ---- 2) 추가 ----
+    addRecord(io, Rec{ 1, "Kim", 100 });
+    addRecord(io, Rec{ 2, "Lee", 200 });
+    addRecord(io, Rec{ 3, "Park", 300 });
+    addRecord(io, Rec{ 4, "Choi", 400 });
+    list(io, "start");
+
+    // ---- 3) 갱신: 3번 잔액 +50 (updateRecord) ----
+    Rec r;
+    io.seekg((3 - 1) * sizeof(Rec));
+    io.read(reinterpret_cast&lt;char*&gt;(&amp;r), sizeof(Rec));
+    r.balance += 50;
+    io.seekp((3 - 1) * sizeof(Rec));                             // 읽은 자리로 다시
+    io.write(reinterpret_cast&lt;const char*&gt;(&amp;r), sizeof(Rec));    // 레코드 크기만큼 쓰기
+    list(io, "update 3");
+
+    // ---- 4) 이미 있는 자리에 추가 시도 ----
+    bool ok = addRecord(io, Rec{ 3, "Han", 999 });
+    cout &lt;&lt; "add 3 Han: " &lt;&lt; (ok ? "ok" : "slot in use") &lt;&lt; '\n';
+    list(io, "after add");
+
+    // ---- 5) 삭제: 2번을 빈 레코드로 (deleteRecord) ----
+    Rec blank = { 0, "", 0.0 };
+    io.seekp((2 - 1) * sizeof(Rec));
+    io.write(reinterpret_cast&lt;const char*&gt;(&amp;blank), sizeof(Rec));
+    list(io, "delete 2");
+    io.close();
+
+    // ---- 6) 다시 열어 추가 (프로그램을 다시 실행한 것과 같다) ----
+    fstream again("ledger.dat", ios::in | ios::out | ios::binary);  // (B) 열기 모드
+    addRecord(again, Rec{ 5, "Jung", 500 });
+    list(again, "reopen");
+    return 0;
+}</pre></div>
+</div>
+<div class="md-card">
+  <p class="md-tag">토론 문항</p>
+  <h3>토론 1 — A의 (A) 위치 계산에서 <code>- 1</code>을 뺀다</h3>
+  <div class="md-body"><p>조작자: 학생 1 · 질문자: 학생 2</p>
+<p>바꾸기: <code>io.seekp((a.number - 1) * sizeof(Account));</code>를 <code>io.seekp(a.number * sizeof(Account));</code>로 바꾸세요.</p>
+<p><b>질문 카드</b></p>
+<ol>
+<li>(실행 전) 기준선의 <code>after write file=240</code>은 얼마로 바뀔까? 10번 계좌는 어디에 써질까?</li>
+<li>(실행 전) 순서대로 읽은 목록(<code>slot ...</code> 세 줄)도 달라질까? 목록에 찍히는 번호는 어디서 오는 값일까?</li>
+<li>(실행 후) 목록은 그대로인데 <code>find 7</code>만 달라졌어. 왜 그럴까? 쓸 때와 찾을 때의 위치 계산을 비교해 보자.</li>
+</ol><details class="sol"><summary>실행 결과·원인·정리 보기</summary><ul>
+<li><b>실행 결과</b> <code>after write file=264</code>가 되고, 목록 세 줄은 기준선과 같으며, 마지막 줄이 <code>find 7 -&gt; empty</code>입니다.</li>
+<li><b>원인</b> 모든 레코드가 한 칸씩 뒤에 써졌습니다. 10번 계좌는 파일 끝(240) 바깥의 240~263번 바이트에 써져 파일이 24바이트 커졌습니다. 목록은 레코드 안에 저장된 번호를 출력하므로 차이가 드러나지 않지만, 찾기는 올바른 공식 <code>(7 − 1) × 24</code>로 6번째 자리를 읽어 빈 레코드를 만났습니다.</li>
+<li><b>정리</b> 위치 공식은 쓰기·읽기·찾기에서 하나로 같아야 합니다. 공식을 함수 하나에 모아 두면 이런 어긋남을 막을 수 있습니다(문제 3의 <code>slotPos</code>).</li>
+</ul>
+<pre>sizeof(Account)=24 file=240
+after write file=264
+  slot  2: Lee     120.50
+  slot  7: Kim     350.00
+  slot 10: Park    -20.00
+last gcount=0
+find 7 -&gt; empty</pre></details></div>
+</div>
+<div class="md-card">
+  <p class="md-tag">토론 문항</p>
+  <h3>토론 2 — A의 (B) 읽기 반복문에서 "먼저 한 번 읽기"를 없앤다</h3>
+  <div class="md-body"><p>조작자: 학생 2 · 질문자: 학생 1</p>
+<p>바꾸기: 반복문 앞의 <code>io.read(...);   // 먼저 한 번 읽기</code> 줄과 반복문 끝의 <code>io.read(...);   // 다음 레코드</code> 줄을 지우고, 반복문을 아래처럼 바꾸세요.</p>
+<pre>    while (!io.eof()) {                                                // (B)
+        io.read(reinterpret_cast&lt;char*&gt;(&amp;a), sizeof(Account));
+        if (a.number != 0)</pre>
+<p><b>질문 카드</b></p>
+<ol>
+<li>(실행 전) 레코드는 3개인데 <code>slot</code> 줄은 몇 줄 출력될까?</li>
+<li>(실행 전) 마지막(10번째) 레코드를 읽은 직후에 <code>io.eof()</code>는 true일까, false일까?</li>
+<li>(실행 후) 13주차 토론 4(텍스트 파일)와 같은 현상이야. 이진 파일에서도 같은 일이 생기는 이유는 무엇일까?</li>
+</ol><details class="sol"><summary>실행 결과·원인·정리 보기</summary><ul>
+<li><b>실행 결과</b> <code>slot 10: Park -20.00</code>이 두 번 출력됩니다.</li>
+<li><b>원인</b> 10번째 레코드를 읽은 직후에는 아직 끝을 넘어 읽으려 한 적이 없어서 eofbit가 꺼져 있습니다. 11번째 <code>read</code>가 0바이트를 읽고 실패하면서 eofbit가 켜지는데, 그 반복의 출력은 이미 실행됩니다. 실패한 <code>read</code>는 <code>a</code>를 바꾸지 않아 직전 레코드가 한 번 더 나옵니다.</li>
+<li><b>정리</b> 슬라이드 54쪽(30~32행, 41~43행)처럼 반복문 앞에서 한 번 읽고 본문 끝에서 다음 레코드를 읽거나, <code>while (io.read(...))</code>처럼 읽기 자체를 조건으로 씁니다(제공 코드 B의 <code>list</code>).</li>
+</ul>
+<pre>  slot  2: Lee     120.50
+  slot  7: Kim     350.00
+  slot 10: Park    -20.00
+  slot 10: Park    -20.00</pre></details></div>
+</div>
+<div class="md-card">
+  <p class="md-tag">토론 문항</p>
+  <h3>토론 3 — A의 (C) <code>io.clear();</code>를 지운다</h3>
+  <div class="md-body"><p>조작자: 학생 1 · 질문자: 학생 2</p>
+<p>바꾸기: <code>(C)</code> 줄을 지우세요.</p>
+<p><b>질문 카드</b></p>
+<ol>
+<li>(실행 전) 7번 계좌에는 <code>Kim</code>이 있어. <code>find 7</code>은 무엇을 출력할까?</li>
+<li>(실행 전) 순서대로 읽기를 마친 직후 <code>io</code>의 상태 비트는 무엇이 켜져 있을까?</li>
+<li>(실행 후) 이 상태에서 <code>write</code>를 했다면 파일에 써졌을까? 문제 3에서 메뉴로 목록을 본 뒤 바로 추가하면 어떻게 될까?</li>
+</ol><details class="sol"><summary>실행 결과·원인·정리 보기</summary><ul>
+<li><b>실행 결과</b> 마지막 줄이 <code>find 7 -&gt; empty</code>입니다.</li>
+<li><b>원인</b> 순서대로 읽기는 끝을 넘어 읽으려다 실패하며 끝나므로 eofbit와 failbit가 켜져 있습니다. failbit가 켜진 스트림에서는 <code>seekg</code>와 <code>read</code>가 아무 일도 하지 않아, 찾기가 실패한 것으로 판정됩니다.</li>
+<li><b>정리</b> 끝까지 읽은 뒤 다른 작업(찾기·쓰기)을 하려면 먼저 <code>clear()</code>합니다. 슬라이드 61쪽(58행)의 트랜잭션 처리 프로그램도 메뉴를 하나 처리할 때마다 <code>inOutCredit.clear()</code>를 부르고, 제공 코드 B의 <code>list</code>도 끝에서 상태를 되돌립니다. 메뉴 프로그램에서 이것을 빠뜨리면 "목록을 본 뒤의 작업"이 모두 조용히 실패합니다.</li>
+</ul>
+<pre>last gcount=0
+find 7 -&gt; empty</pre></details></div>
+</div>
+<div class="md-card">
+  <p class="md-tag">토론 문항</p>
+  <h3>토론 4 — B의 (A) "빈 자리인지 확인" 두 줄을 지운다</h3>
+  <div class="md-body"><p>조작자: 학생 2 · 질문자: 학생 1</p>
+<p>바꾸기: <code>addRecord</code> 안의 <code>if (io &amp;&amp; old.number != 0)</code>와 <code>return false;</code> 두 줄을 지우세요.</p>
+<p><b>질문 카드</b></p>
+<ol>
+<li>(실행 전) <code>add 3 Han:</code> 뒤에는 무엇이 출력될까?</li>
+<li>(실행 전) 3번 자리의 <code>Park=350</code>은 어떻게 될까?</li>
+<li>(실행 후) 슬라이드 65~67쪽의 <code>newRecord</code>는 쓰기 전에 무엇을 확인하고, 이미 있으면 어떤 메시지를 출력할까?</li>
+</ol><details class="sol"><summary>실행 결과·원인·정리 보기</summary><ul>
+<li><b>실행 결과</b> <code>add 3 Han: ok</code>가 나오고, 그 뒤 목록의 3번이 <code>3:Han=999</code>로 바뀌었습니다.</li>
+<li><b>원인</b> 확인 없이 3번 자리에 바로 썼으므로 기존 레코드 <code>Park</code>이 덮어써졌습니다. 랜덤 접근 쓰기는 그 자리에 무엇이 있든 덮어씁니다.</li>
+<li><b>정리</b> 추가는 "그 자리가 비었는지 먼저 읽어 확인한 뒤 쓰기"입니다. <code>newRecord</code>도 레코드를 먼저 읽어 계좌번호가 0일 때만 쓰고, 아니면 이미 정보가 있다는 메시지를 출력합니다.</li>
+</ul>
+<pre>add 3 Han: ok
+[after add] 1:Kim=100 2:Lee=200 3:Han=999 4:Choi=400  (4 records)</pre></details></div>
+</div>
+<div class="md-card">
+  <p class="md-tag">토론 문항</p>
+  <h3>토론 5 — B의 (B) 다시 열 때 <code>ios::in</code>을 뺀다</h3>
+  <div class="md-body"><p>조작자: 학생 1 · 질문자: 학생 2</p>
+<p>바꾸기: <code>fstream again("ledger.dat", ios::in | ios::out | ios::binary);</code>에서 <code>ios::in |</code>을 지우세요.</p>
+<p><b>질문 카드</b></p>
+<ol>
+<li>(실행 전) <code>[reopen]</code> 줄에는 몇 개의 레코드가 나올까?</li>
+<li>(실행 전) 13주차 이론 7번에서 <code>ios::out</code>만 주면 어떻게 됐지? 이진 파일에서도 같을까?</li>
+<li>(실행 후) 슬라이드 50쪽이 기존 파일을 <code>ios::in | ios::out | ios::binary</code>로 여는 이유를 한 문장으로 말해 볼래?</li>
+</ol><details class="sol"><summary>실행 결과·원인·정리 보기</summary><ul>
+<li><b>실행 결과</b> 마지막 줄이 <code>[reopen]  (0 records)</code>입니다.</li>
+<li><b>원인</b> <code>ios::in</code> 없이 <code>ios::out</code>으로 열면 파일 내용이 모두 지워집니다. 게다가 출력 전용으로 열려 <code>read</code>가 모두 실패하므로 목록도 비어 보입니다. (이때 <code>addRecord</code>의 쓰기는 5번 자리에 들어가, 앞의 4개 자리는 0으로 채워진 120바이트 파일이 남습니다.)</li>
+<li><b>정리</b> 이미 있는 랜덤 접근 파일을 고칠 때는 <code>ios::in | ios::out | ios::binary</code>로 엽니다. <code>ios::in</code>이 "지우지 않고 연다"는 역할을 합니다.</li>
+</ul>
+<pre>[delete 2] 1:Kim=100 3:Park=350 4:Choi=400  (3 records)
+[reopen]  (0 records)</pre></details></div>
+</div>
+  </section>
+
+  <section class="block" id="ts-block">
+    <div class="block-head"><span class="idx">03</span><h2>실습 — 문제 3개</h2></div>
+    <div class="md-body"><p>세 문제는 랜덤 접근 파일의 기본 동작(만들기·쓰기·읽기)에서 시작해, 텍스트 파일을 이진 파일로 옮겨 바로 찾기를 거쳐, 메뉴로 추가·갱신·삭제·찾기를 하는 관리 시스템까지 이어집니다.</p>
+<table><thead><tr><th>문제</th><th>내용</th><th>이 문제에서 배우는 것</th></tr></thead><tbody><tr><td>1 [하]</td><td>랜덤 접근 파일 만들기와 읽기</td><td>빈 레코드 파일, <code>seekp</code> + <code>write</code>, 빈 레코드를 건너뛰는 순서 읽기, <code>sizeof</code>와 파일 크기</td></tr><tr><td>2 [중]</td><td>텍스트 파일을 이진 파일로 옮기고 바로 찾기</td><td>순차 파일(13주차)과 랜덤 접근 파일 비교, 범위·중복 검사, <code>seekg</code> 한 번으로 찾기</td></tr><tr><td>3 [상]</td><td>학생 기록 관리 시스템</td><td>헤더 + 고정 길이 레코드 설계, 추가·갱신·삭제·찾기·목록·내보내기 메뉴, 프로그램을 다시 실행해도 남는 데이터</td></tr></tbody></table></div>
+    <div class="md-card">
+  <p class="md-tag">실습</p>
+  <h3>문제 1 [하] — 랜덤 접근 파일 만들기와 읽기</h3>
+  <div class="md-body"><p><b>요구 사항</b></p>
+<ol>
+<li>시작 파일 <code>src/task1/main.cpp</code>의 TODO 1~6을 채우세요.</li>
+<li><code>Client</code>(계좌번호, <code>char name[15]</code>, 잔액) 빈 레코드 10개로 <code>credit.dat</code>를 만드세요(슬라이드 43~44쪽).</li>
+<li>같은 파일을 <code>ios::in | ios::out | ios::binary</code>로 다시 열고, <code>계좌번호 이름 잔액</code>을 파일 끝(Ctrl+Z를 누르고 Enter)까지 입력받아 <b>계좌번호 자리에</b> 쓰세요. 계좌번호가 1~10 밖이면 <code>Account must be 1 to 10.</code>을 출력하고 다시 묻습니다.</li>
+<li>이름은 제공된 <code>setName</code>으로 복사합니다(최대 14자).</li>
+<li>처음부터 읽으며 빈 레코드를 건너뛰고 표로 출력한 뒤, 레코드 수와 파일 크기를 <code>3 records, file size 320 bytes (10 x 32)</code> 형식으로 출력하세요.</li>
+</ol>
+<p><b>시작 파일</b> (<code>src/task1/main.cpp</code>)</p>
+<pre>// task1/main.cpp — 문제 1 [하] 시작 파일
+// 빈 레코드 파일 만들기(슬라이드 43~44쪽) → 계좌번호 자리에 쓰기(46~49쪽) → 순서대로 읽기(53~55쪽)
+// TODO 1~6을 채우세요. 이 파일은 그대로도 컴파일됩니다.
+#include &lt;iostream&gt;
+#include &lt;iomanip&gt;
+#include &lt;fstream&gt;
+#include &lt;string&gt;
+using namespace std;
+
+struct Client
+{
+    int account;         // 1~10, 0이면 빈 레코드
+    char name[15];
+    double balance;
+};
+
+const int SLOTS = 10;
+
+// ClientData::setLastName과 같은 방식: 최대 14자만 복사하고 끝에 널 문자
+void setName(Client&amp; c, const string&amp; s)
+{
+    size_t len = s.size() &lt; 14 ? s.size() : 14;
+    s.copy(c.name, len);
+    c.name[len] = '\0';
+}
+
+int main()
+{
+    // ---- 1) 빈 레코드 10개로 credit.dat 만들기 ----
+    {
+        // TODO 1: credit.dat를 ios::out | ios::binary 로 여는 ofstream out을 만들고 실패를 검사하세요.
+        // TODO 2: 빈 레코드 { 0, "", 0.0 } 을 SLOTS개 write 하세요.
+        //         write의 첫 인자는 reinterpret_cast&lt;const char*&gt;(&amp;blank), 둘째 인자는 sizeof(Client)입니다.
+    }
+
+    // TODO 3: credit.dat를 ios::in | ios::out | ios::binary 로 여는 fstream io를 만들고 실패를 검사하세요.
+
+    // ---- 2) 입력받아 계좌번호 자리에 쓰기 ----
+    cout &lt;&lt; "Enter account (1 to 10), name, balance. Ctrl+Z to end.\n? ";
+    int account = 0;
+    string name;
+    double balance = 0.0;
+    int written = 0;
+    // TODO 4: cin &gt;&gt; account &gt;&gt; name &gt;&gt; balance 가 성공하는 동안
+    //         - 계좌번호가 1~10 밖이면 "Account must be 1 to 10." 을 출력하고 다시 묻습니다.
+    //         - Client를 채우고(setName 사용) (account - 1) * sizeof(Client) 위치로 seekp 한 뒤 write 합니다.
+    //         - written을 늘리고 "? "를 출력합니다.
+    cout &lt;&lt; '\n' &lt;&lt; written &lt;&lt; " records written\n\n";
+
+    // ---- 3) 처음부터 읽으며 빈 레코드 건너뛰기 ----
+    cout &lt;&lt; fixed &lt;&lt; setprecision(2);
+    cout &lt;&lt; left &lt;&lt; setw(10) &lt;&lt; "Account" &lt;&lt; setw(16) &lt;&lt; "Name"
+         &lt;&lt; right &lt;&lt; setw(10) &lt;&lt; "Balance" &lt;&lt; '\n';
+    int shown = 0;
+    // TODO 5: seekg(0)으로 되감고, 반복문 앞에서 한 번 read 한 뒤
+    //         while (io &amp;&amp; !io.eof()) 안에서 account가 0이 아닌 레코드만 출력하고 다음 레코드를 read 하세요.
+    //         출력 서식: 계좌번호 왼쪽 정렬 폭 10, 이름 왼쪽 정렬 폭 16, 잔액 오른쪽 정렬 폭 10
+
+    // TODO 6: clear() 후 seekg(0, ios::end) 와 tellg() 로 파일 크기를 구해 아래 형식으로 출력하세요.
+    //         "3 records, file size 320 bytes (10 x 32)"
+    cout &lt;&lt; shown &lt;&lt; " records\n";
+    return 0;
+}</pre>
+<p><b>확인할 것</b></p>
+<ul>
+<li>입력 순서(7, 2, 10)와 출력 순서(2, 7, 10)가 다른 이유를 설명하세요.</li>
+<li><code>Washington-Jefferson</code>처럼 15자가 넘는 이름을 넣으면 어떻게 저장되는지 확인하고, 이론 5번과 연결하세요.</li>
+<li>같은 계좌번호를 두 번 입력하면 어떻게 되는지 확인하세요. 문제 2·3에서는 이를 어떻게 막는지 비교하세요.</li>
+<li>출력된 파일 크기가 <code>10 × sizeof(Client)</code>와 같은지 확인하고, <code>sizeof(Client)</code>가 4 + 15 + 8 = 27이 아닌 이유를 설명하세요(이론 6번).</li>
+</ul>
+<p><b>예시 출력</b> — 입력: <code>7 Kim 350</code>, <code>2 Lee 120.5</code>, <code>15 Bad 1</code>, <code>10 Washington-Jefferson -20</code>, 그다음 Ctrl+Z와 Enter</p>
+<pre>Enter account (1 to 10), name, balance. Ctrl+Z to end.
+? 7 Kim 350
+? 2 Lee 120.5
+? 15 Bad 1
+Account must be 1 to 10.
+? 10 Washington-Jefferson -20
+? ^Z
+
+3 records written
+
+Account   Name               Balance
+2         Lee                 120.50
+7         Kim                 350.00
+10        Washington-Jef      -20.00
+3 records, file size 320 bytes (10 x 32)</pre>
+<p><b>개념 보충</b> 랜덤 접근 파일은 먼저 빈 레코드로 자리를 만들어 두고, 각 레코드를 키로 계산한 자리에 씁니다. 그래서 입력 순서와 상관없이 파일 안에서는 키 순서로 놓이고, 순서대로 읽으면 키 순서로 나옵니다. 고정 길이 레코드라 파일 크기는 언제나 <code>슬롯 수 × sizeof(레코드)</code>입니다.</p></div>
+</div>
+<div class="md-card">
+  <p class="md-tag">실습</p>
+  <h3>문제 2 [중] — 텍스트 파일을 이진 파일로 옮기고 바로 찾기</h3>
+  <div class="md-body"><p><b>요구 사항</b></p>
+<ol>
+<li>제공된 <code>src/task2/clients.txt</code>(13주차와 같은 <code>계좌번호 이름 잔액</code> 텍스트 형식)를 실행 폴더에 두세요.</li>
+<li>빈 레코드 100개로 <code>credit.dat</code>를 만들고(레코드는 문제 1과 같은 모양, 계좌번호 1~100), <code>clients.txt</code>를 한 줄씩 읽어 계좌번호 자리에 쓰세요.</li>
+<li>계좌번호가 1~100 밖이면 <code>skip N: out of range</code>, 그 자리에 이미 레코드가 있으면 <code>skip N: slot in use</code>를 출력하고 건너뜁니다. 끝나면 <code>5 converted, 2 skipped</code> 형식으로 출력합니다.</li>
+<li>메뉴 <code>1:find 2:list 3:info 4:quit &gt; </code>를 반복하세요.</li>
+<li>찾기(1)는 계좌번호를 받아 <b><code>seekg</code> 한 번과 <code>read</code> 한 번으로</b> 그 레코드를 읽습니다. 비어 있으면 <code>Account N is empty.</code>를 출력합니다.</li>
+<li>목록(2)은 처음부터 읽으며 빈 레코드를 건너뛰고 출력한 뒤 레코드 수를 출력합니다. 정보(3)는 레코드 크기, 슬롯 수, 파일 크기를 출력합니다.</li>
+<li>출력 함수는 슬라이드 56쪽처럼 <code>outputLine(ostream&amp;, const 레코드&amp;)</code> 하나로 만드세요. 숫자 입력은 13장 방식으로 검사합니다(숫자가 아니면 <code>Enter a number.</code> 후 다시 묻기).</li>
+<li>목록을 출력한 뒤에도 찾기가 동작하도록 스트림 상태를 관리하세요(토론 3).</li>
+</ol>
+<p><b>확인할 것</b></p>
+<ul>
+<li>13주차 문제 2(텍스트 순차 파일)에서는 계좌 하나를 찾으려고 파일을 처음부터 읽었습니다. 이번 찾기는 몇 번 읽는지 비교해 적으세요.</li>
+<li><code>clients.txt</code>의 텍스트 파일 크기와 <code>credit.dat</code>의 크기를 비교하세요. 레코드는 5개뿐인데 <code>credit.dat</code>가 훨씬 큰 이유를 설명하세요.</li>
+<li>찾기 함수에서 <code>clear()</code>를 지우고, 목록(2)을 본 다음 찾기(1)를 하면 어떻게 되는지 확인하세요.</li>
+</ul>
+<p><b>예시 출력</b> — 입력: <code>1</code>·<code>88</code>, <code>1</code>·<code>50</code>, <code>1</code>·<code>x</code>·<code>37</code>, <code>2</code>, <code>3</code>, <code>9</code>, <code>4</code></p>
+<pre>skip 150: out of range
+skip 33: slot in use
+5 converted, 2 skipped
+
+1:find 2:list 3:info 4:quit &gt; 1
+account (1-100) &gt; 88
+88        Smith               258.34
+
+1:find 2:list 3:info 4:quit &gt; 1
+account (1-100) &gt; 50
+Account 50 is empty.
+
+1:find 2:list 3:info 4:quit &gt; 1
+account (1-100) &gt; x
+Enter a number.
+account (1-100) &gt; 37
+37        Barker                0.00
+
+1:find 2:list 3:info 4:quit &gt; 2
+29        Brown               -24.54
+33        Dunn                314.33
+37        Barker                0.00
+88        Smith               258.34
+96        Stone                34.98
+5 records
+
+1:find 2:list 3:info 4:quit &gt; 3
+record size 32, slots 100, file size 3200
+
+1:find 2:list 3:info 4:quit &gt; 9
+Choose 1 to 4.
+
+1:find 2:list 3:info 4:quit &gt; 4
+Bye.</pre>
+<p><b>개념 보충</b> 같은 데이터라도 텍스트 순차 파일은 작지만 찾으려면 처음부터 읽어야 하고, 랜덤 접근 파일은 빈 자리까지 차지해 크지만 키로 위치를 계산해 한 번에 읽습니다. 저장 공간과 접근 속도를 바꾸는 선택입니다. 텍스트 파일은 사람이 읽고 다른 프로그램과 주고받기 좋으므로, 실무에서는 두 형식을 오가는 변환 프로그램을 자주 씁니다.</p></div>
+</div>
+<div class="md-card">
+  <p class="md-tag">실습</p>
+  <h3>문제 3 [상] — 학생 기록 관리 시스템</h3>
+  <div class="md-body"><p>학번 1~30번 학생의 이름과 학점을 이진 파일 <code>students.dat</code>에 저장하고, 메뉴로 추가·갱신·삭제·찾기·목록·내보내기를 하는 프로그램을 만드세요. 프로그램을 끝냈다가 다시 실행해도 데이터가 남아야 합니다.</p>
+<p><b>파일 구조</b></p>
+<pre>[ int 학생 수 (4바이트) ][ Student 슬롯 1 ][ Student 슬롯 2 ] ... [ Student 슬롯 30 ]
+슬롯 위치 = sizeof(int) + (학번 - 1) * sizeof(Student)          빈 슬롯 = 학번 0</pre>
+<p><b>요구 사항</b></p>
+<ol>
+<li>클래스는 두 개입니다. 헤더 파일은 <code>#pragma once</code>로 시작합니다.</li>
+<li><code>Student</code>(<code>Student.h</code>)는 <code>int id; char name[20]; double gpa;</code>를 private으로 가집니다. 이름은 최대 19자 + 널 문자로 복사하고(<code>ClientData::setLastName</code>과 같은 방식), <code>isEmpty()</code>는 학번이 0이면 true입니다. <code>std::string</code> 멤버를 두지 마세요.</li>
+<li><code>StudentFile</code>(<code>StudentFile.h</code>)은 <code>fstream</code> 하나와 학생 수를 가집니다. 생성자는 파일이 없으면 헤더 0과 빈 슬롯 30개로 새로 만든 뒤(슬라이드 43~44쪽 예제), <code>ios::in | ios::out | ios::binary</code>로 열고 헤더에서 학생 수를 읽습니다.</li>
+<li>위치 계산과 <code>seekg</code>·<code>seekp</code>·<code>read</code>·<code>write</code>는 private 함수 <code>slotPos</code>, <code>readSlot</code>, <code>writeSlot</code>, <code>saveCount</code>(헤더 쓰기)에만 두세요.</li>
+<li>public 함수: <code>add</code>(빈 슬롯일 때만 쓰고 학생 수 + 1), <code>updateGpa</code>(읽고 → 고치고 → 같은 자리에 쓰기), <code>remove</code>(빈 레코드로 덮어쓰고 학생 수 − 1), <code>find</code>(한 슬롯만 읽기), <code>printAll(ostream&amp;)</code>(빈 슬롯을 건너뛰며 출력하고 출력한 수를 돌려주기).</li>
+<li>학생 수가 바뀔 때마다 헤더를 다시 써서, 파일만 보고도 학생 수를 알 수 있게 하세요.</li>
+<li>메뉴는 <code>1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; </code>입니다. 내보내기(6)는 <code>printAll</code>에 <code>ofstream</code>을 넘겨 <code>students.txt</code>(텍스트)를 만듭니다.</li>
+<li>시작할 때 <code>students.dat: N students, record size R, file size F</code>를 출력하세요. 숫자 입력은 13장 방식으로 검사하고, 학번은 1~30만 받습니다(<code>Id must be 1 to 30.</code>).</li>
+<li>메시지: <code>Added N.</code>, <code>Id N is already in use.</code>, <code>Updated N.</code>, <code>Deleted N.</code>, <code>No student N.</code>, 목록 끝에 <code>K shown, header count C</code></li>
+</ol>
+<p><b>확인할 것</b></p>
+<ul>
+<li>시작 줄의 파일 크기가 <code>4 + 30 × sizeof(Student)</code>와 같은지 확인하세요.</li>
+<li>첫 실행에서 학생을 추가·갱신하고 끝낸 뒤 다시 실행해, 시작 줄의 학생 수와 목록이 그대로인지 확인하세요.</li>
+<li>목록 끝의 <code>shown</code>과 <code>header count</code>가 언제나 같은지 확인하고, 둘이 달라질 수 있는 경우(예: 헤더를 쓰지 않고 끝나는 경우)를 생각해 적으세요.</li>
+<li>실행하지 말고 토론하세요. <code>name</code>을 <code>std::string</code>으로 바꾸면 같은 실행 안에서는 맞아 보여도 다시 실행하면 왜 깨지는지 이론 4번과 연결해 설명하세요.</li>
+<li>확장 시험: 슬롯 수를 30에서 50으로 늘리면 기존 <code>students.dat</code>를 그대로 쓸 수 있는지, 고쳐야 할 코드는 몇 줄인지 적으세요.</li>
+</ul>
+<p><b>예시 출력</b> — 첫 실행(<code>students.dat</code> 없음)</p>
+<pre>students.dat: 0 students, record size 32, file size 964
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 1
+id (1-30) &gt; 3
+name &gt; Kim
+gpa &gt; 3.91
+Added 3.
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 1
+id (1-30) &gt; 1
+name &gt; Lee
+gpa &gt; 3.82
+Added 1.
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 1
+id (1-30) &gt; 3
+name &gt; Park
+gpa &gt; 4.0
+Id 3 is already in use.
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 1
+id (1-30) &gt; 12
+name &gt; Choi
+gpa &gt; 3.71
+Added 12.
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 5
+1     Lee                   3.82
+3     Kim                   3.91
+12    Choi                  3.71
+3 shown, header count 3
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 2
+id (1-30) &gt; 1
+new gpa &gt; 4.10
+Updated 1.
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 4
+id (1-30) &gt; 1
+1     Lee                   4.10
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 4
+id (1-30) &gt; 7
+No student 7.
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 7
+Bye.</pre>
+<p>두 번째 실행(위 파일이 남아 있는 상태)</p>
+<pre>students.dat: 3 students, record size 32, file size 964
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 5
+1     Lee                   4.10
+3     Kim                   3.91
+12    Choi                  3.71
+3 shown, header count 3
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 3
+id (1-30) &gt; 3
+Deleted 3.
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 3
+id (1-30) &gt; 3
+No student 3.
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 1
+id (1-30) &gt; 31
+Id must be 1 to 30.
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 1
+id (1-30) &gt; x
+Enter a number.
+id (1-30) &gt; 30
+name &gt; Han
+gpa &gt; 2.5
+Added 30.
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 6
+3 students written to students.txt
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 5
+1     Lee                   4.10
+12    Choi                  3.71
+30    Han                   2.50
+3 shown, header count 3
+
+1:add 2:update 3:delete 4:find 5:list 6:export 7:quit &gt; 7
+Bye.</pre>
+<p>내보내기(6)로 만든 <code>students.txt</code>입니다.</p>
+<pre>1     Lee                   4.10
+12    Choi                  3.71
+30    Han                   2.50</pre>
+<p><b>개념 보충</b> 트랜잭션 처리 프로그램(슬라이드 57~69쪽)의 네 기능은 모두 "키로 위치를 계산한다 → 그 자리를 읽는다 → 확인하거나 고친다 → 같은 자리에 쓴다"의 조합입니다. 위치 계산과 입출력을 작은 private 함수에 모아 두면, 메뉴가 늘어나도 파일을 직접 다루는 코드는 늘지 않습니다. 레코드 앞에 헤더를 두면 위치 공식에 헤더 크기가 더해지고, 헤더도 레코드처럼 정해진 자리(0번 바이트)에 읽고 씁니다.</p></div>
+</div>
+  </section>
+
+  <footer>
+    <p class="navback"><a href="../">← 전체 주차 목록으로</a></p>
+  </footer>
+</main>
+
+<script>
+document.querySelectorAll('.qcard').forEach(function(card){
+  var ans = card.getAttribute('data-ans');
+  var fb = card.querySelector('.feedback');
+  card.querySelectorAll('.opt').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      if (card.classList.contains('done')) return;
+      var k = btn.getAttribute('data-k');
+      if (k === ans) {
+        btn.classList.add('mark-correct');
+        fb.textContent = '정답입니다.';
+        fb.className = 'feedback ok';
+        fb.hidden = false;
+        card.classList.add('done');
+      } else {
+        btn.classList.add('mark-wrong');
+        fb.textContent = '다시 — 해설을 보고 판단해 보세요.';
+        fb.className = 'feedback no';
+        fb.hidden = false;
+      }
+    });
+  });
+});
+</script>
+</body>
+</html>

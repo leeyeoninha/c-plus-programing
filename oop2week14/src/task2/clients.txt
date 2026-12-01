@@ -1,0 +1,7 @@
+29 Brown -24.54
+33 Dunn 314.33
+37 Barker 0.00
+88 Smith 258.34
+96 Stone 34.98
+150 Over 10.00
+33 Again 5.00
