@@ -4,6 +4,11 @@ on:
   push:
     branches: [ "main" ]
   workflow_dispatch:
+  schedule:
+    # 기말시험 당일(12/10): 09:25 잠금, 11:31 해제 (한국 시간, cron은 UTC)
+    - cron: "25 0 10 12 *"
+    - cron: "31 2 10 12 *"
+    - cron: "50 2 10 12 *"
 
 permissions:
   contents: read
@@ -24,13 +29,21 @@ jobs:
       - name: 저장소 체크아웃
         uses: actions/checkout@v4
 
-      - name: 시험 중 9~14주차 숨기기 (EXAM_LOCK=1일 때만)
-        if: ${{ vars.EXAM_LOCK == '1' }}
+      - name: 시험 중 9~14주차 숨기기 (2026-12-10 09:00~11:30 또는 EXAM_LOCK=1)
+        env:
+          EXAM_LOCK: ${{ vars.EXAM_LOCK }}
         run: |
-          for w in oop2week9 oop2week10 oop2week11 oop2week12 oop2week13 oop2week14; do
-            rm -rf "$w"; mkdir "$w"
-            echo '<meta charset="utf-8"><p>시험 중에는 볼 수 없습니다.</p>' > "$w/index.html"
-          done
+          now=$(TZ=Asia/Seoul date +%Y%m%d%H%M)
+          echo "KST now: $now"
+          if [ "$EXAM_LOCK" = "1" ] || { [ "$now" -ge 202612100900 ] && [ "$now" -lt 202612101130 ]; }; then
+            echo "exam lock ON"
+            for w in oop2week9 oop2week10 oop2week11 oop2week12 oop2week13 oop2week14; do
+              rm -rf "$w"; mkdir "$w"
+              echo '<meta charset="utf-8"><p>시험 중에는 볼 수 없습니다.</p>' > "$w/index.html"
+            done
+          else
+            echo "exam lock OFF"
+          fi
 
       - name: GitHub Pages 설정
         uses: actions/configure-pages@v5
